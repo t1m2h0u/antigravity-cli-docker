@@ -43,7 +43,7 @@ flowchart LR
     subgraph Docker["🐳 Docker 容器 (Synology NAS / Linux)"]
         direction TB
         Daemon["⚙️ tini → agy remote-control serve<br/>非 root 运行 (PUID:PGID)"]
-        Tools["🛠️ 开发工具链<br/>git · gh · node 22 · python3 · rg · jq"]
+        Tools["🛠️ 开发工具链<br/>git · gh · node 26 · python3 · rg · jq"]
         Daemon --- Tools
     end
 
@@ -76,7 +76,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **核心 CLI** | `agy` | Google Antigravity CLI（通过官方安装脚本安装，默认禁用容器内自更新） |
 | **版本控制** | `git`, `gh`, `openssh-client` | 已预配置 `safe.directory '*'`，避免 NAS 挂载目录触发 Git 属主告警 |
-| **运行时** | `node` 22 LTS / `npm`, `python3` / `pip` / `venv` | 开箱支持常见前端、全栈与脚本开发任务 |
+| **运行时** | `node` 26 LTS / `npm`, `python3` / `pip` / `venv` | 开箱支持常见前端、全栈与脚本开发任务 |
 | **检索与处理** | `ripgrep` (`rg`), `jq`, `curl`, `tar`, `unzip`, `nano` | 高效代码搜索、JSON 处理与日常排查 |
 | **容器基础** | `tini`, `gosu`, `tzdata`, `ca-certificates` | 信号转发、权限切换与时区支持 |
 

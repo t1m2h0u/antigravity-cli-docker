@@ -2,7 +2,7 @@
 
 FROM debian:bookworm-slim
 
-ARG NODE_MAJOR=22
+ARG NODE_MAJOR=26
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
