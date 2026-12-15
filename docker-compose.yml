@@ -1,0 +1,40 @@
+services:
+  antigravity-cli:
+    image: ghcr.io/t1m2h0u/antigravity-cli-docker:latest
+    # 如需本地构建而非拉取 GHCR 镜像，取消下面 build 注释：
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    container_name: antigravity-cli
+    hostname: ${AGY_INSTANCE_NAME:-synology-agy}
+    restart: unless-stopped
+    environment:
+      # 群晖 NAS 常用：PUID=1026, PGID=100（可在群晖 SSH 中执行 `id` 查看）
+      - PUID=${PUID:-1026}
+      - PGID=${PGID:-100}
+      - TZ=${TZ:-Asia/Shanghai}
+
+      # 在 https://antigravity.google.com 实例列表中显示的机器名称
+      - AGY_INSTANCE_NAME=${AGY_INSTANCE_NAME:-synology-agy}
+
+      # 首次启动未登录时保持容器运行并等待登录（设为 false 则未登录直接退出）
+      - AGY_WAIT_FOR_LOGIN=${AGY_WAIT_FOR_LOGIN:-true}
+      - AGY_LOGIN_POLL_INTERVAL=${AGY_LOGIN_POLL_INTERVAL:-5}
+
+      # 如 NAS 需要代理访问 Google / antigravity.google.com，在 .env 中填写以下变量
+      - HTTP_PROXY=${HTTP_PROXY:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1}
+      - http_proxy=${HTTP_PROXY:-}
+      - https_proxy=${HTTPS_PROXY:-}
+      - no_proxy=${NO_PROXY:-localhost,127.0.0.1}
+    volumes:
+      # 持久化登录凭证、settings.json、会话记录与日志（建议映射到群晖共享文件夹）
+      - ${AGY_CONFIG_DIR:-./data/config}:/config
+      # 挂载需要让远程 Agent 操作的项目工作目录
+      - ${AGY_WORKSPACE_DIR:-./data/workspace}:/workspace
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
