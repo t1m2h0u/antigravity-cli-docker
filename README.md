@@ -1,39 +1,104 @@
-# Antigravity CLI Docker（远程控制无头守护进程）
+<div align="center">
 
-参考官方文档 [Antigravity Remote Control](https://antigravity.google/docs/remote-control/) 构建的 **Antigravity CLI (`agy`) Docker 镜像**，以无头守护进程模式持续运行，随时通过 [https://antigravity.google.com](https://antigravity.google.com)（电脑或手机浏览器）远程控制与交互。
+# 🚀 Antigravity CLI Docker
 
-特别针对 **群晖 NAS（Synology DSM Container Manager）** 做了开箱即用优化。
+**随时随地通过浏览器远程操控你的 Antigravity CLI 无头守护进程**
+
+专为 **群晖 NAS（Synology Container Manager）** 与无头 Linux 服务器打造的 [Antigravity Remote Control](https://antigravity.google/docs/remote-control/) Docker 镜像
+
+<p>
+  <a href="https://github.com/t1m2h0u/antigravity-cli-docker/actions/workflows/docker-publish.yml">
+    <img src="https://github.com/t1m2h0u/antigravity-cli-docker/actions/workflows/docker-publish.yml/badge.svg" alt="Build and Publish Docker Image" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-linux%2Famd64%20%7C%20linux%2Farm64-2496ED?logo=docker&logoColor=white" alt="Multi-Arch" />
+  <img src="https://img.shields.io/badge/base-debian%3Abookworm--slim-A81D33?logo=debian&logoColor=white" alt="Debian Bookworm" />
+  <a href="https://antigravity.google/docs/remote-control/">
+    <img src="https://img.shields.io/badge/docs-Remote%20Control-4285F4?logo=google&logoColor=white" alt="Antigravity Docs" />
+  </a>
+</p>
+
+<p>
+  <a href="#架构概览">架构概览</a> •
+  <a href="#特性亮点">特性亮点</a> •
+  <a href="#群晖-nas-快速部署">群晖部署</a> •
+  <a href="#通用-docker-compose-部署">通用部署</a> •
+  <a href="#环境变量">环境变量</a> •
+  <a href="#常用运维命令">运维命令</a> •
+  <a href="#常见问题">常见问题</a>
+</p>
+
+</div>
+
+---
+
+## 架构概览
+
+容器直接以 `tini` + `agy remote-control serve` 在前台运行官方无头守护进程，无需 `systemd` 或特权模式。完成一次 OAuth 授权后，即可在电脑或手机打开 **[antigravity.google.com](https://antigravity.google.com)** 远程驱动容器内的 Agent 操作项目代码。
+
+```mermaid
+flowchart LR
+    Web["🌐 电脑 / 手机浏览器<br/>antigravity.google.com"]
+    Tunnel["☁️ Google Antigravity<br/>Remote Control 隧道"]
+
+    subgraph Docker["🐳 Docker 容器 (Synology NAS / Linux)"]
+        direction TB
+        Daemon["⚙️ tini → agy remote-control serve<br/>非 root 运行 (PUID:PGID)"]
+        Tools["🛠️ 开发工具链<br/>git · gh · node 22 · python3 · rg · jq"]
+        Daemon --- Tools
+    end
+
+    Config[("💾 /config<br/>凭证 · settings.json · 会话日志")]
+    Workspace[("📁 /workspace<br/>宿主机挂载项目目录")]
+
+    Web <--> Tunnel
+    Tunnel <--> Daemon
+    Daemon <--> Config
+    Daemon <--> Workspace
+```
 
 ---
 
 ## 特性亮点
 
-- **无需 `systemd` / 特权模式**：通过 `tini` + `agy remote-control serve` 在容器前台直接运行无头守护进程，日志直出 `docker logs`，`docker stop` 优雅秒退。
-- **首次启动免重启自动拉起**：容器启动时若尚未登录，会保持运行并打印登录提示；你在终端执行 `agy login --no-browser` 完成授权后，几秒内自动拉起远程控制守护进程。
-- **群晖 NAS 友好**：
-  - 支持 `PUID` / `PGID`（兼容群晖默认 `1026:100`，自动复用系统已有的 `users` 组 GID `100`）。
-  - 内置权限自动降级封装脚本（`/usr/local/bin/agy`）：即使你在群晖 Container Manager 的 **终端机**（默认 `root`）里直接执行 `agy login --no-browser`，也会自动以 `PUID:PGID` 和 `HOME=/config` 运行，不会弄乱 `/config` 目录权限。
-  - 单一 `/config` 目录持久化所有登录凭证、配置、会话记录与日志；`/workspace` 挂载项目工作目录。
-  - 原生支持 `TZ` 时区与 `HTTP_PROXY` / `HTTPS_PROXY` 代理环境变量。
-- **开箱即用开发工具链**：基于 `debian:bookworm-slim`（glibc），预装 `agy`、`git`、`gh`（GitHub CLI）、`node` 22 LTS / `npm`、`python3` / `pip` / `venv`、`ripgrep`、`jq`、`curl`、`openssh-client`、`nano`。
-- **多架构自动构建**：GitHub Actions 每周自动构建并推送 `linux/amd64` 与 `linux/arm64` 镜像到 GHCR（支持 x86 与 ARM64 群晖机型）。
+| 维度 | 说明 |
+| :--- | :--- |
+| **🪶 轻量无头守护** | 通过 `tini` 直接托管 `agy remote-control serve` 前台进程，无需 `systemd` 或 `--privileged`，日志直出 `docker logs`，`docker stop` 毫秒级优雅退出。 |
+| **🔄 免重启自动拉起** | 首次启动若未登录，容器保持在线并输出登录引导；完成 `agy login --no-browser` 后约 5 秒内自动拉起守护进程，无需手动重启容器。 |
+| **🏠 群晖 NAS 深度适配** | 完整支持 `PUID` / `PGID`（兼容群晖默认 `1026:100`，自动复用系统 `users` 组 GID `100`）、`TZ` 时区与 `HTTP_PROXY` / `HTTPS_PROXY` 代理。 |
+| **🛡️ 终端防权限污染** | 内置 `/usr/local/bin/agy` 权限自动降级封装：即使在群晖 Container Manager 的 `root` 终端机中执行命令，也会自动以 `PUID:PGID` 和 `HOME=/config` 运行。 |
+| **📦 单目录持久化** | 所有登录凭证、实例名、权限配置与会话记录统一保存在 `/config`，便于群晖共享文件夹备份与迁移。 |
+| **🏗️ 多架构定时构建** | GitHub Actions 每周自动拉取最新 `agy` 构建并推送 `linux/amd64` + `linux/arm64` 镜像至 GHCR，兼容 Intel/AMD 与 ARM64 群晖机型。 |
+
+<details>
+<summary><strong>🔧 查看镜像预装开发工具链（基于 debian:bookworm-slim）</strong></summary>
+
+| 分类 | 工具 | 说明 |
+| :--- | :--- | :--- |
+| **核心 CLI** | `agy` | Google Antigravity CLI（通过官方安装脚本安装，默认禁用容器内自更新） |
+| **版本控制** | `git`, `gh`, `openssh-client` | 已预配置 `safe.directory '*'`，避免 NAS 挂载目录触发 Git 属主告警 |
+| **运行时** | `node` 22 LTS / `npm`, `python3` / `pip` / `venv` | 开箱支持常见前端、全栈与脚本开发任务 |
+| **检索与处理** | `ripgrep` (`rg`), `jq`, `curl`, `tar`, `unzip`, `nano` | 高效代码搜索、JSON 处理与日常排查 |
+| **容器基础** | `tini`, `gosu`, `tzdata`, `ca-certificates` | 信号转发、权限切换与时区支持 |
+
+</details>
 
 ---
 
-## 快速开始（群晖 NAS / Container Manager）
+## 群晖 NAS 快速部署
 
-### 1. 准备目录与确认 UID/GID
+### 第一步：准备挂载目录与确认 UID/GID
 
-在群晖 **File Station** 中创建两个目录（路径可自定义）：
+在群晖 **File Station** 中创建两个持久化目录（路径可按需调整）：
 
-- `/volume1/docker/antigravity/config`（用于持久化登录状态与配置）
-- `/volume1/docker/antigravity/workspace`（用于存放让 Agent 操作的代码/项目文件）
+- `/volume1/docker/antigravity/config` — 存放登录凭证、`settings.json`、会话记录与日志
+- `/volume1/docker/antigravity/workspace` — 挂载给远程 Agent 操作的代码与项目目录
 
-如需确认你的群晖账号 UID/GID，可通过 SSH 登录群晖执行 `id`（默认管理员通常为 `PUID=1026`、`PGID=100`）。
+> [!TIP]
+> 群晖默认管理员账号通常为 `PUID=1026`、`PGID=100`（`users` 组）。如需确认准确数值，可通过 SSH 登录群晖后执行 `id` 查看。
 
-### 2. 在 Container Manager 中创建项目
+### 第二步：在 Container Manager 创建项目
 
-打开群晖 **Container Manager → 项目 → 新增**，将本仓库的 [`docker-compose.yml`](./docker-compose.yml) 粘贴进去，并按需修改环境变量和目录映射：
+打开 **Container Manager → 项目 → 新增**，将以下配置粘贴到 `docker-compose.yml`（或直接使用仓库中的 [`docker-compose.yml`](./docker-compose.yml)）：
 
 ```yaml
 services:
@@ -48,129 +113,159 @@ services:
       - TZ=Asia/Shanghai
       - AGY_INSTANCE_NAME=synology-agy
       - AGY_WAIT_FOR_LOGIN=true
-      # 如 NAS 需要通过代理访问 Google，请取消注释并填写你的代理地址：
+      # 如 NAS 需要代理访问 Google，取消下方注释并改为你的局域网代理地址：
       # - HTTP_PROXY=http://192.168.1.2:7890
       # - HTTPS_PROXY=http://192.168.1.2:7890
       # - NO_PROXY=localhost,127.0.0.1
     volumes:
       - /volume1/docker/antigravity/config:/config
       - /volume1/docker/antigravity/workspace:/workspace
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
 ```
 
 启动项目后，容器日志会提示尚未登录并进入等待状态。
 
-### 3. 首次登录授权（仅需一次）
+### 第三步：完成首次登录授权（仅需一次）
 
-在群晖 **Container Manager → 容器 → 选中 `antigravity-cli` → 打开终端机 → 新增（`/bin/bash`）**，运行：
+在群晖 **Container Manager → 容器 → 选中 `antigravity-cli` → 终端机 → 新增（`/bin/bash`）**，执行：
 
 ```bash
 agy login --no-browser
 ```
 
-（或在 SSH 中运行 `docker exec -it antigravity-cli agy login --no-browser`）
+> [!NOTE]
+> 也可以通过 SSH 直接执行：`docker exec -it antigravity-cli agy login --no-browser`。由于内置了权限降级封装，无论以 `root` 还是普通用户执行，凭证都会正确归属于 `PUID:PGID`。
 
-1. 终端会打印一条 Google OAuth 登录链接，复制到你的电脑或手机浏览器中打开。
-2. 使用你的 Google 账号完成登录授权，页面会给出授权码（Authorization Code）。
-3. 将授权码（或完整回调 URL）粘贴回容器终端并按回车。
-4. 登录成功后，容器入口脚本会在 5 秒内自动检测到登录态并启动无头远程控制守护进程（容器健康状态随之变为 `healthy`）。
+按终端提示完成 3 步：
+1. 复制终端输出的 Google OAuth 链接，在电脑或手机浏览器中打开并登录你的 Google 账号。
+2. 完成授权后，复制页面显示的 **Authorization Code（或完整回调 URL）**。
+3. 粘贴回容器终端并按回车。约 **5 秒** 后入口脚本会自动检测到登录成功并启动远程控制守护进程，容器健康状态随之变为 `healthy`。
 
-### 4. 通过网页或手机远程控制
+### 第四步：通过网页或手机远程交互
 
-1. 在任意设备的浏览器打开 **[https://antigravity.google.com](https://antigravity.google.com)**（手机端可将其添加到主屏幕以接收推送通知）。
-2. 使用与第 3 步相同的 Google 账号登录。
-3. 在左下角（手机端在顶部栏）的 **Instance Switcher（实例切换器）** 中选择 `synology-agy`（即你设置的 `AGY_INSTANCE_NAME`）。
-4. 即可在浏览器中直接操控 NAS 容器内的 Antigravity Agent，操作 `/workspace` 中的项目文件。
+1. 在任意设备打开 **[https://antigravity.google.com](https://antigravity.google.com)**（手机端建议“添加到主屏幕”以开启任务通知）。
+2. 使用与上一步相同的 Google 账号登录。
+3. 点击左下角（移动端为顶部栏）的 **Instance Switcher（实例切换器）**，选择 `synology-agy`（即你配置的 `AGY_INSTANCE_NAME`）。
+4. 开始远程对话与开发，Agent 默认工作目录为 `/workspace`。
 
 ---
 
-## 快速开始（通用 Docker Compose / 本地构建）
+## 通用 Docker Compose 部署
+
+<details>
+<summary><strong>💻 展开查看 Linux / macOS 命令行部署与本地构建步骤</strong></summary>
 
 ```bash
+# 1. 克隆仓库并准备环境变量
 git clone https://github.com/t1m2h0u/antigravity-cli-docker.git
 cd antigravity-cli-docker
 cp .env.example .env
-# 编辑 .env 调整 PUID/PGID、AGY_INSTANCE_NAME、代理和挂载路径
 
-# 拉取 GHCR 预构建镜像并启动
+# 2. 按需编辑 .env（修改 PUID/PGID、AGY_INSTANCE_NAME、挂载路径与代理）
+nano .env
+
+# 3. 拉取 GHCR 预构建镜像并后台启动
 docker compose up -d
 
-# 如需本地自行构建，取消 docker-compose.yml 中 build 注释后执行：
+# （可选）如需本地自行构建镜像，取消 docker-compose.yml 中 build 注释后执行：
 # docker compose up -d --build
 
-# 首次登录授权
+# 4. 完成首次登录授权
 docker compose exec antigravity-cli agy login --no-browser
 
-# 查看运行日志
+# 5. 查看运行日志
 docker compose logs -f
 ```
 
+</details>
+
 ---
 
-## 环境变量说明
+## 环境变量
 
 | 变量名 | 默认值 | 说明 |
-| --- | --- | --- |
-| `PUID` | `1000`（Compose 中默认 `1026`） | 容器内运行 `agy` 的用户 UID |
-| `PGID` | `1000`（Compose 中默认 `100`） | 容器内运行 `agy` 的用户组 GID |
-| `TZ` | `UTC`（Compose 中默认 `Asia/Shanghai`） | 容器时区 |
-| `AGY_INSTANCE_NAME` | 留空（由 `agy` 自动生成） | 显示在 `antigravity.google.com` 的机器名（写入 `/config/.gemini/config/config.json` 的 `userSettings.cliRemoteControlHostname`） |
-| `AGY_WAIT_FOR_LOGIN` | `true` | 未登录时是否保持容器运行等待 `agy login --no-browser`；设为 `false` 则立即退出（适合 CI/K8s） |
+| :--- | :--- | :--- |
+| `PUID` | `1000`（Compose 默认 `1026`） | 容器内运行 `agy` 的用户 UID |
+| `PGID` | `1000`（Compose 默认 `100`） | 容器内运行 `agy` 的用户组 GID |
+| `TZ` | `UTC`（Compose 默认 `Asia/Shanghai`） | 容器时区 |
+| `AGY_INSTANCE_NAME` | 留空（由 `agy` 自动生成） | 显示在 `antigravity.google.com` 的机器名称，写入 `userSettings.cliRemoteControlHostname` |
+| `AGY_WAIT_FOR_LOGIN` | `true` | 未登录时是否保持容器等待授权；设为 `false` 则直接以非零状态退出（适合 K8s/CI） |
 | `AGY_LOGIN_POLL_INTERVAL` | `5` | 等待登录时的轮询间隔（秒） |
 | `AGY_CLI_DISABLE_AUTO_UPDATE` | `true` | 禁用容器内二进制自更新（推荐保持 `true`，通过拉取新镜像升级） |
-| `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | 留空 | 可选网络代理配置 |
+| `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | 留空 | 可选 HTTP/HTTPS 代理设置 |
 
 ---
 
-## 持久化目录结构（`/config`）
+## 持久化目录结构
 
-容器将 `HOME` 设为 `/config`，因此所有持久化状态都集中在宿主机映射的单个配置目录下，方便备份与编辑：
+容器将 `HOME` 固定指向 `/config`，所有状态集中落在宿主机映射的单个配置目录下：
 
 ```text
 /config/
 ├── .gemini/
 │   ├── config/
-│   │   └── config.json               # 包含 cliRemoteControlHostname（实例名称）
+│   │   └── config.json               # 实例名称 (userSettings.cliRemoteControlHostname)
 │   └── antigravity-cli/
 │       ├── settings.json             # CLI 行为与权限策略配置
 │       └── log/                      # CLI 运行日志
-├── .config/                          # XDG 配置（含 gh 等工具配置）
+├── .config/                          # XDG 配置目录（含 gh 等工具配置）
 ├── .local/share/                     # XDG 数据目录（含凭证 fallback 存储）
-└── .gitconfig                        # 可自行配置 Git 用户名和邮箱
+└── .gitconfig                        # 可选：自行配置 Git user.name / user.email
 ```
 
 ---
 
-## 常用维护操作
+## 常用运维命令
 
-- **检查登录状态**：
-  ```bash
-  docker exec antigravity-cli agy login --status
-  ```
-- **退出当前账号 / 切换账号**：
-  ```bash
-  docker exec antigravity-cli agy logout
-  docker restart antigravity-cli
-  docker exec -it antigravity-cli agy login --no-browser
-  ```
-- **修改机器显示名称**：
-  修改环境变量 `AGY_INSTANCE_NAME` 并重建/重启容器即可生效。
-- **自定义 Agent 权限策略**：
-  默认采用官方安全策略（高风险命令会在 `antigravity.google.com` 页面请求你点击确认）。你可以直接编辑宿主机映射目录下的 `.gemini/antigravity-cli/settings.json` 自定义 allow/deny 规则（参考 [Antigravity Permissions 文档](https://antigravity.google/docs/permissions)）。
-- **升级到最新版 Antigravity CLI**：
-  本仓库的 GitHub Actions 每周一会自动拉取最新版 `agy` 并构建推送多架构镜像（也可以在仓库 Actions 页面手动点击 **Run workflow** 立即构建）。群晖只需重新拉取 `latest` 镜像并重建容器：
-  ```bash
-  docker compose pull && docker compose up -d
-  ```
+| 场景 | 命令 / 操作 |
+| :--- | :--- |
+| **查看登录状态** | `docker exec antigravity-cli agy login --status` |
+| **查看实时日志** | `docker logs -f antigravity-cli` |
+| **退出 / 切换账号** | `docker exec antigravity-cli agy logout && docker restart antigravity-cli`<br/>随后重新执行 `docker exec -it antigravity-cli agy login --no-browser` |
+| **修改实例名称** | 修改环境变量 `AGY_INSTANCE_NAME` 并重建/重启容器即可生效 |
+| **升级镜像版本** | `docker compose pull && docker compose up -d`（每周一自动构建最新 `agy` 镜像，也可在 Actions 手动触发） |
+| **自定义权限策略** | 直接编辑宿主机 `/config/.gemini/antigravity-cli/settings.json`，规则参考 [Antigravity Permissions 文档](https://antigravity.google/docs/permissions) |
 
 ---
 
-## 常见问题排查
+## 常见问题
 
-1. **`antigravity.google.com` 看不到实例**
-   - 检查容器日志 `docker logs antigravity-cli`，确认已完成登录且出现 `Launching Antigravity Remote Control headless daemon`。
-   - 确认浏览器登录的 Google 账号与 `agy login --no-browser` 使用的是**同一个账号**。
-   - 确认 NAS 能够正常访问 Google 服务（若使用代理，请确认 `HTTP_PROXY` / `HTTPS_PROXY` 指向宿主机局域网 IP 而非容器内的 `127.0.0.1`）。
-2. **关于容器内的 Terminal Sandbox 与 `auto` 模式**
-   - 根据官方文档，Linux 容器默认禁用非特权用户命名空间（unprivileged user namespaces），因此 `agy` 内置的 OS 级 Terminal Sandbox 在普通 Docker 容器中不可用，Agent 会自动回退为标准审批模式（由 Docker 容器本身提供隔离边界）。
-3. **群晖 `/workspace` 挂载目录无写入权限**
-   - 请确认 `PUID` / `PGID` 与群晖共享文件夹所有者一致，或在群晖 File Station 中为对应共享文件夹授予该用户的读写权限。
+<details>
+<summary><strong>1. 在 <code>antigravity.google.com</code> 看不到我的 NAS 实例？</strong></summary>
+
+- 查看容器日志 `docker logs antigravity-cli`，确认已出现 `Launching Antigravity Remote Control headless daemon` 且容器状态为 `healthy`。
+- 确认网页端登录的 Google 账号与 `agy login --no-browser` 授权的是**同一个账号**。
+- 确认 NAS 可正常访问 Google 服务；若使用代理，`HTTP_PROXY` / `HTTPS_PROXY` 必须填写**宿主机局域网 IP**（如 `http://192.168.1.2:7890`），而不能填写容器内的 `127.0.0.1`。
+
+</details>
+
+<details>
+<summary><strong>2. 群晖匿名拉取 GHCR 镜像提示 <code>unauthorized</code>？</strong></summary>
+
+- GitHub Packages 首次推送后可见性可能受仓库设置影响。请前往 GitHub 仓库右侧 **Packages → `antigravity-cli-docker` → Package settings** 将可见性设为 **Public**，或在群晖 Container Manager 注册表中配置 GitHub Personal Access Token（具备 `read:packages` 权限）。
+
+</details>
+
+<details>
+<summary><strong>3. 容器内为何不可用 Terminal Sandbox 与 <code>auto</code> 模式？</strong></summary>
+
+- 根据 [Antigravity Terminal Sandbox 文档](https://antigravity.google/docs/sandbox)，Linux 容器默认禁用非特权用户命名空间（unprivileged user namespaces），因此 `agy` 内置的 OS 级沙箱在普通 Docker 容器中会自动关闭并回退为标准审批模式；此时由 Docker 容器本身提供文件与进程隔离边界，高风险命令仍会在 `antigravity.google.com` 弹窗由你确认。
+
+</details>
+
+<details>
+<summary><strong>4. 群晖 <code>/workspace</code> 挂载目录提示无写入权限？</strong></summary>
+
+- 入口脚本仅自动修正 `/config` 属主，不会递归改动 `/workspace` 内的宿主机文件。请确保 `PUID` / `PGID` 与群晖共享文件夹属主一致，或在群晖 **File Station → 属性 → 权限** 中为该用户授予对应目录的读写权限。
+
+</details>
+
+---
+
+<div align="center">
+  <sub>基于 <a href="https://antigravity.google/docs/remote-control/">Google Antigravity Remote Control</a> 官方文档构建</sub>
+</div>
