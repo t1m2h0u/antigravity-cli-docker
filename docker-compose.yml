@@ -33,8 +33,3 @@ services:
       - ${AGY_CONFIG_DIR:-./data/config}:/config
       # 挂载需要让远程 Agent 操作的项目工作目录
       - ${AGY_WORKSPACE_DIR:-./data/workspace}:/workspace
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "3"

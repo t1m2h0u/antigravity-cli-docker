@@ -120,11 +120,6 @@ services:
     volumes:
       - /volume1/docker/antigravity/config:/config
       - /volume1/docker/antigravity/workspace:/workspace
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "3"
 ```
 
 启动项目后，容器日志会提示尚未登录并进入等待状态。
