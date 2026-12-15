@@ -22,9 +22,15 @@ on:
       - ".dockerignore"
       - ".github/workflows/docker-publish.yml"
   schedule:
-    # Weekly rebuild every Monday at 03:00 UTC to pick up new Antigravity CLI releases
-    - cron: "0 3 * * 1"
+    # Daily check at 03:00 UTC (11:00 CST); builds and pushes only when a new agy version is released
+    - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      force_build:
+        description: "Force rebuild even if agy-<version> already exists on GHCR"
+        type: boolean
+        required: false
+        default: true
 
 env:
   REGISTRY: ghcr.io
@@ -38,25 +44,17 @@ jobs:
       packages: write
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
       - name: Resolve latest Antigravity CLI version
         id: agy
         run: |
           MANIFEST_URL="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
-          VERSION="$(curl -fsSL "$MANIFEST_URL" | jq -r '.version // empty' || true)"
+          VERSION="$(curl -fsSL "$MANIFEST_URL" | jq -r '.version // empty')"
           if [ -z "$VERSION" ]; then
-            VERSION="build-$(date -u +%Y%m%d%H%M)"
+            echo "::error::Failed to resolve Antigravity CLI version from ${MANIFEST_URL}"
+            exit 1
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Detected Antigravity CLI version: ${VERSION}"
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
@@ -66,7 +64,55 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check whether agy version is already published
+        id: check
+        env:
+          AGY_VERSION: ${{ steps.agy.outputs.version }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: |
+          IMAGE_LOWER="$(printf '%s' "${REGISTRY}/${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
+          TAG="agy-${AGY_VERSION}"
+
+          # Always build on code push, PR, or manual dispatch with force_build=true
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "Building due to ${GITHUB_EVENT_NAME} event (agy ${AGY_VERSION})."
+            exit 0
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${FORCE_BUILD}" = "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "Force build requested via workflow_dispatch (agy ${AGY_VERSION})."
+            exit 0
+          fi
+
+          if docker manifest inspect "${IMAGE_LOWER}:${TAG}" >/dev/null 2>&1; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "Image ${IMAGE_LOWER}:${TAG} already exists on GHCR. Skipping build."
+            {
+              echo "### ⏭️ Build Skipped"
+              echo ""
+              echo "Antigravity CLI \`${AGY_VERSION}\` is already published as \`${IMAGE_LOWER}:${TAG}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "New Antigravity CLI version detected: ${AGY_VERSION}. Proceeding with build."
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.should_build == 'true'
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        if: steps.check.outputs.should_build == 'true'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: steps.check.outputs.should_build == 'true'
+        uses: docker/setup-buildx-action@v4
+
       - name: Extract Docker metadata
+        if: steps.check.outputs.should_build == 'true'
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -79,6 +125,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Build and push multi-arch image
+        if: steps.check.outputs.should_build == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .

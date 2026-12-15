@@ -67,7 +67,7 @@ flowchart LR
 | **🏠 群晖 NAS 深度适配** | 完整支持 `PUID` / `PGID`（兼容群晖默认 `1026:100`，自动复用系统 `users` 组 GID `100`）、`TZ` 时区与 `HTTP_PROXY` / `HTTPS_PROXY` 代理。 |
 | **🛡️ 终端防权限污染** | 内置 `/usr/local/bin/agy` 权限自动降级封装：即使在群晖 Container Manager 的 `root` 终端机中执行命令，也会自动以 `PUID:PGID` 和 `HOME=/config` 运行。 |
 | **📦 单目录持久化** | 所有登录凭证、实例名、权限配置与会话记录统一保存在 `/config`，便于群晖共享文件夹备份与迁移。 |
-| **🏗️ 多架构定时构建** | GitHub Actions 每周自动拉取最新 `agy` 构建并推送 `linux/amd64` + `linux/arm64` 镜像至 GHCR，兼容 Intel/AMD 与 ARM64 群晖机型。 |
+| **🏗️ 多架构按需自动构建** | GitHub Actions 每日检测官方最新 `agy` 版本，**仅在发现新版本时**自动构建并推送 `linux/amd64` + `linux/arm64` 镜像至 GHCR，兼容 Intel/AMD 与 ARM64 群晖机型。 |
 
 <details>
 <summary><strong>🔧 查看镜像预装开发工具链（基于 debian:bookworm-slim）</strong></summary>
@@ -227,7 +227,7 @@ docker compose logs -f
 | **查看实时日志** | `docker logs -f antigravity-cli` |
 | **退出 / 切换账号** | `docker exec antigravity-cli agy logout && docker restart antigravity-cli`<br/>随后重新执行 `docker exec -it antigravity-cli agy login --no-browser` |
 | **修改实例名称** | 修改环境变量 `AGY_INSTANCE_NAME` 并重建/重启容器即可生效 |
-| **升级镜像版本** | `docker compose pull && docker compose up -d`（每周一自动构建最新 `agy` 镜像，也可在 Actions 手动触发） |
+| **升级镜像版本** | `docker compose pull && docker compose up -d`（每日自动检测 `agy` 新版本并按需构建推送，也可在 Actions 手动触发） |
 | **自定义权限策略** | 直接编辑宿主机 `/config/.gemini/antigravity-cli/settings.json`，规则参考 [Antigravity Permissions 文档](https://antigravity.google/docs/permissions) |
 
 ---
