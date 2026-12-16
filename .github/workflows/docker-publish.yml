@@ -22,8 +22,9 @@ on:
       - ".dockerignore"
       - ".github/workflows/docker-publish.yml"
   schedule:
-    # Daily check at 03:00 UTC (11:00 CST); builds and pushes only when a new agy version is released
-    - cron: "0 3 * * *"
+    # Daily check at 04:00 Asia/Shanghai (20:00 UTC); builds and pushes only when a new agy version is released
+    - cron: "0 4 * * *"
+      timezone: "Asia/Shanghai"
   workflow_dispatch:
     inputs:
       force_build:
