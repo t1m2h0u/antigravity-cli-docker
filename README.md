@@ -43,7 +43,7 @@ flowchart LR
     subgraph Docker["🐳 Docker 容器 (Synology NAS / Linux)"]
         direction TB
         Daemon["⚙️ tini → agy remote-control serve<br/>非 root 运行 (PUID:PGID)"]
-        Tools["🛠️ 开发工具链<br/>git · gh · node 26 · python3 · rg · jq"]
+        Tools["🛠️ 开发工具链<br/>git · gh · gcloud · node 26 · python3 · rg · jq"]
         Daemon --- Tools
     end
 
@@ -76,6 +76,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **核心 CLI** | `agy` | Google Antigravity CLI（通过官方安装脚本安装，默认禁用容器内自更新） |
 | **版本控制** | `git`, `gh`, `openssh-client` | 已预配置 `safe.directory '*'`，避免 NAS 挂载目录触发 Git 属主告警 |
+| **云平台 CLI** | `gcloud` | Google Cloud CLI（通过 Google Cloud 官方 APT 源安装，支持 `amd64` / `arm64`） |
 | **运行时** | `node` 26 LTS / `npm`, `python3` / `pip` / `venv` | 开箱支持常见前端、全栈与脚本开发任务 |
 | **检索与处理** | `ripgrep` (`rg`), `jq`, `curl`, `tar`, `unzip`, `nano` | 高效代码搜索、JSON 处理与日常排查 |
 | **容器基础** | `tini`, `gosu`, `tzdata`, `ca-certificates` | 信号转发、权限切换与时区支持 |
@@ -207,7 +208,7 @@ docker compose logs -f
 │   └── antigravity-cli/
 │       ├── settings.json             # CLI 行为与权限策略配置
 │       └── log/                      # CLI 运行日志
-├── .config/                          # XDG 配置目录（含 gh 等工具配置）
+├── .config/                          # XDG 配置目录（含 gh、gcloud 等工具配置）
 ├── .local/share/                     # XDG 数据目录（含凭证 fallback 存储）
 └── .gitconfig                        # 可选：自行配置 Git user.name / user.email
 ```

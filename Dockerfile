@@ -46,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && locale-gen \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js LTS (NodeSource) and GitHub CLI (gh) for both amd64 and arm64
+# Install Node.js LTS (NodeSource), GitHub CLI (gh), and Google Cloud CLI (gcloud) for both amd64 and arm64
 RUN mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
        | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
@@ -57,9 +57,16 @@ RUN mkdir -p /etc/apt/keyrings \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
        > /etc/apt/sources.list.d/github-cli.list \
+    && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+       | gpg --dearmor -o /etc/apt/keyrings/cloud.google.gpg \
+    && chmod go+r /etc/apt/keyrings/cloud.google.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+       > /etc/apt/sources.list.d/google-cloud-sdk.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends nodejs gh \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends nodejs gh google-cloud-cli \
+    && rm -rf /var/lib/apt/lists/* \
+    && CLOUDSDK_CONFIG=/tmp/gcloud-check gcloud --version \
+    && rm -rf /tmp/gcloud-check
 
 # Avoid Git dubious-ownership errors on NAS bind mounts
 RUN git config --system --add safe.directory '*'
